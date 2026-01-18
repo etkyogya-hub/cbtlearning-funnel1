@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>CBT Engine 9.7</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<style>
+:root{
+  --bg:#000;
+  --card:#0c0c0c;
+  --line:#222;
+  --text:#fff;
+  --muted:#777;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,Segoe UI,Roboto;
+  display:flex;justify-content:center;
+}
+.app{
+  width:100vw;max-width:420px;height:100vh;
+  padding:16px;display:flex;flex-direction:column;
+}
+.hook{
+  font-size:22px;font-weight:700;letter-spacing:.3px;
+}
+.sub{font-size:12px;color:var(--muted)}
+.progress{height:4px;background:#111;border-radius:3px;overflow:hidden;margin:8px 0}
+.bar{height:100%;width:0;background:#fff;transition:.3s}
+.card{
+  background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:16px;margin-top:12px;
+  animation:fade .3s ease;
+}
+.option{
+  border:1px solid #333;padding:12px;border-radius:10px;
+  margin-top:10px;transition:.15s;
+}
+.option:active{transform:scale(.98);background:#111}
+.hidden{display:none}
+.cta{
+  margin-top:16px;border:1px dashed #555;
+  padding:14px;border-radius:12px;
+  text-align:center;font-weight:700;
+}
+.footer{
+  margin-top:auto;text-align:center;
+  font-size:11px;color:#555
+}
+.mode{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.mode button{
+  background:#111;color:#fff;border:1px solid #333;
+  padding:6px 10px;border-radius:8px;font-size:12px
+}
+.share{
+  margin-top:10px;border:1px solid #333;
+  padding:10px;border-radius:10px;
+  text-align:center;font-size:12px;color:#aaa
+}
+.tag{
+  display:inline-block;border:1px solid #333;
+  padding:4px 8px;border-radius:8px;font-size:11px;
+  margin:4px 4px 0 0
+}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="hook">CBT Reasoning Engine</div>
+  <div class="sub" id="streakInfo">🔥 Streak: 0 hari</div>
+
+  <div class="mode">
+    <button onclick="setMode('UNBT')">UNBT</button>
+    <button onclick="setMode('UTBK')">UTBK</button>
+    <button onclick="setMode('TPA')">TPA</button>
+    <button onclick="setMode('PSIKOTES')">PSIKOTES</button>
+  </div>
+
+  <div class="progress"><div class="bar" id="bar"></div></div>
+
+  <div class="card" id="qBox"></div>
+  <div class="card hidden" id="resultBox"></div>
+  <div class="card" id="dashBox"></div>
+
+  <div class="footer">CBT Engine 9.7</div>
+</div>
+
+<script>
+let MODE="UNBT";
+const TOTAL=3;
+let current=0;
+let questions=[];
+let profile={};
+
+const POOL=[
+{q:"Semua A adalah B. Semua B adalah C. Maka…",o:["Semua A adalah C","Semua C adalah A","Sebagian A bukan C","Tidak bisa"],c:0,t:"deduktif"},
+{q:"Jika P maka Q. Q salah. Maka…",o:["P benar","P salah","Tak bisa","Q benar"],c:1,t:"deduktif"},
+{q:"Semua dokter pintar. Budi pintar. Maka…",o:["Budi dokter","Budi bukan dokter","Tak bisa","Budi sukses"],c:2,t:"fallacy"},
+{q:"Jika bukan Senin maka kerja. Saya tidak kerja. Maka…",o:["Hari ini Senin","Bukan Senin","Tak bisa","Sakit"],c:0,t:"logika"},
+{q:"Semua X adalah Y. Tak ada Y yang Z. Maka…",o:["Tak ada X yang Z","Semua Z X","Sebagian X Z","Tak bisa"],c:0,t:"deduktif"}
+];
+
+const qBox=document.getElementById("qBox");
+const resultBox=document.getElementById("resultBox");
+const dashBox=document.getElementById("dashBox");
+const bar=document.getElementById("bar");
+
+function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
+
+function setMode(m){
+  MODE=m;
+  start();
+}
+
+function start(){
+  questions=shuffle(POOL).slice(0,TOTAL);
+  current=0;
+  profile={};
+  questions.forEach(q=>profile[q.t]=0);
+  resultBox.classList.add("hidden");
+  loadQ();
+  renderDash();
+  updateStreak();
+}
+
+function loadQ(){
+  const q=questions[current];
+  let h=`<b>${MODE} — Soal ${current+1}/${TOTAL}</b><br>${q.q}`;
+  q.o.forEach((x,i)=>{
+    h+=`<div class="option" onclick="answer(${i})">${String.fromCharCode(65+i)}. ${x}</div>`;
+  });
+  qBox.innerHTML=h;
+  bar.style.width=(current/TOTAL*100)+"%";
+}
+
+function answer(i){
+  const q=questions[current];
+  if(i===q.c) profile[q.t]++;
+  current++;
+  if(current<TOTAL) loadQ();
+  else finish();
+}
+
+function finish(){
+  bar.style.width="100%";
+  qBox.innerHTML="⏳ Generating insight…";
+
+  setTimeout(()=>{
+    let dominant=Object.keys(profile).reduce((a,b)=>profile[a]>profile[b]?a:b);
+    saveHistory(dominant);
+
+    let map={
+      deduktif:"Kuat struktur, rawan overconfidence",
+      logika:"Analitis, rawan ragu",
+      fallacy:"Cepat, rawan asumsi"
+    };
+
+    resultBox.classList.remove("hidden");
+    resultBox.innerHTML=`
+      <b>Profil Kognitif</b><br>
+      Mode: ${MODE}<br>
+      Dominan: <b>${dominant.toUpperCase()}</b><br>
+      ${map[dominant]}
+
+      <div class="share">
+        📸 Screenshot hasil ini → post → bandingkan besok
+      </div>
+
+      <div class="cta">
+        🔓 Versi PRO:<br>
+        • 7-Step Rationale Generator<br>
+        • CBT Simulator asli<br>
+        • Latihan adaptif<br>
+        • Heatmap kesalahan<br><br>
+        👉 Akses di bio
+      </div>
+    `;
+    renderDash();
+  },800);
+}
+
+function saveHistory(type){
+  let h=JSON.parse(localStorage.getItem("cbt-hist")||"[]");
+  h.push({date:new Date().toDateString(),type});
+  localStorage.setItem("cbt-hist",JSON.stringify(h));
+}
+
+function renderDash(){
+  let h=JSON.parse(localStorage.getItem("cbt-hist")||"[]");
+  let last=h.slice(-7);
+  let c={};
+  last.forEach(x=>c[x.type]=(c[x.type]||0)+1);
+
+  let html=`<b>Dashboard</b><br><span class="sub">7 hari terakhir</span><br>`;
+  Object.keys(c).forEach(k=>{
+    html+=`<span class="tag">${k}: ${c[k]}</span>`;
+  });
+
+  html+=`<div class="sub" style="margin-top:8px">Bandingkan hasilmu setiap hari</div>`;
+  dashBox.innerHTML=html;
+}
+
+function updateStreak(){
+  let today=new Date().toDateString();
+  let last=localStorage.getItem("cbt-last");
+  let streak=parseInt(localStorage.getItem("cbt-streak")||0);
+
+  if(last!==today){
+    if(last){
+      let diff=(new Date(today)-new Date(last))/(1000*60*60*24);
+      if(diff===1) streak++;
+      else streak=1;
+    } else streak=1;
+
+    localStorage.setItem("cbt-last",today);
+    localStorage.setItem("cbt-streak",streak);
+  }
+
+  document.getElementById("streakInfo").innerText="🔥 Streak: "+streak+" hari";
+}
+
+start();
+</script>
+
+</body>
+</html>
